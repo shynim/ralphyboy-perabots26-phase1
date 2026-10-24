@@ -1,0 +1,306 @@
+#VRML_SIM R2025a utf8
+# TwoWheelRobot.proto - minimal differential-drive robot base for teams to
+# customize.
+
+PROTO TwoWheelRobot [
+  field SFVec3f    translation    0 0 0
+  field SFRotation rotation       0 0 1 0
+  field SFString   name           "TwoWheelRobot"
+  field SFString   controller     "<none>"
+  field MFString   controllerArgs []
+  field SFColor    bodyColor      0.15 0.15 0.6
+  field MFNode     extensionSlot  []
+] {
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    controller IS controller
+    controllerArgs IS controllerArgs
+    supervisor FALSE
+    children [
+      # --- Chassis (cosmetic color only, dimensions locked) ---
+      Transform {
+        translation 0 0 0.04
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor IS bodyColor
+              roughness 1
+              metalness 0
+            }
+            geometry Box {
+              size 0.08 0.05 0.03
+            }
+          }
+        ]
+      }
+
+      # --- Left wheel (shifted to X=0.012 for rock-solid balance) ---
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 1 0
+          anchor 0.012 0.032 0.02
+        }
+        device [
+          RotationalMotor {
+            name "left_wheel_motor"
+          }
+          PositionSensor {
+            name "left_wheel_sensor"
+          }
+        ]
+        endPoint Solid {
+          translation 0.012 0.032 0.02
+          rotation 1 0 0 1.5708
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.05 0.05 0.05
+                roughness 1
+                metalness 0
+              }
+              geometry Cylinder {
+                height 0.01
+                radius 0.02
+              }
+            }
+          ]
+          name "left_wheel"
+          boundingObject Cylinder {
+            height 0.01
+            radius 0.02
+          }
+          physics Physics {
+            density -1
+            mass 0.01
+          }
+        }
+      }
+
+      # --- Right wheel (shifted to X=0.012 for rock-solid balance) ---
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 1 0
+          anchor 0.012 -0.032 0.02
+        }
+        device [
+          RotationalMotor {
+            name "right_wheel_motor"
+          }
+          PositionSensor {
+            name "right_wheel_sensor"
+          }
+        ]
+        endPoint Solid {
+          translation 0.012 -0.032 0.02
+          rotation 1 0 0 1.5708
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.05 0.05 0.05
+                roughness 1
+                metalness 0
+              }
+              geometry Cylinder {
+                height 0.01
+                radius 0.02
+              }
+            }
+          ]
+          name "right_wheel"
+          boundingObject Cylinder {
+            height 0.01
+            radius 0.02
+          }
+          physics Physics {
+            density -1
+            mass 0.01
+          }
+        }
+      }
+
+      # --- Rear caster ball (passive third contact point for stability) ---
+      Transform {
+        translation -0.03 0 0.008
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.3 0.3 0.3
+              roughness 1
+              metalness 0
+            }
+            geometry Sphere {
+              radius 0.008
+            }
+          }
+        ]
+      }
+
+      # --- Required status LEDs (fixed device names: led_blue / led_green) ---
+      LED {
+        translation 0.02 0.012 0.06
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0 0 0
+              emissiveColor 0 0 1
+              roughness 1
+              metalness 0
+            }
+            geometry Sphere {
+              radius 0.005
+            }
+          }
+        ]
+        name "led_blue"
+        color [
+          0 0 1
+        ]
+      }
+      LED {
+        translation 0.02 -0.012 0.06
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0 0 0
+              emissiveColor 0 1 0
+              roughness 1
+              metalness 0
+            }
+            geometry Sphere {
+              radius 0.005
+            }
+          }
+        ]
+        name "led_green"
+        color [
+          0 1 0
+        ]
+      }
+
+      # --- Installed Sensor Suite ---
+      InertialUnit {
+        name "imu"
+      }
+      Gyro {
+        name "gyro"
+      }
+      Camera {
+        translation 0.032 0 0.025
+        rotation 0 1 0 1.570796
+        name "ground_cam"
+        fieldOfView 0.5
+        width 8
+        height 8
+      }
+      # 11-Beam Horizontal Rangefinder Array (Z = 0.045m, 0..1.5m -> 0..1500)
+      DistanceSensor {
+        translation 0.04 0 0.045
+        rotation 0 0 1 0
+        name "ds_front"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.039 0.008 0.045
+        rotation 0 0 1 0.20944
+        name "ds_fl12"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.039 -0.008 0.045
+        rotation 0 0 1 -0.20944
+        name "ds_fr12"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.038 0.015 0.045
+        rotation 0 0 1 0.436332
+        name "ds_fl25"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.038 -0.015 0.045
+        rotation 0 0 1 -0.436332
+        name "ds_fr25"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.034 0.020 0.045
+        rotation 0 0 1 0.698132
+        name "ds_fl40"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.034 -0.020 0.045
+        rotation 0 0 1 -0.698132
+        name "ds_fr40"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.028 0.024 0.045
+        rotation 0 0 1 1.047198
+        name "ds_fl60"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.028 -0.024 0.045
+        rotation 0 0 1 -1.047198
+        name "ds_fr60"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.012 0.025 0.045
+        rotation 0 0 1 1.570796
+        name "ds_left"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+      DistanceSensor {
+        translation 0.012 -0.025 0.045
+        rotation 0 0 1 -1.570796
+        name "ds_right"
+        lookupTable [ 0 0 0, 1.5 1500 0 ]
+        type "generic"
+      }
+
+      # --- Open slot: teams add their own sensors/parts here ---
+      Group {
+        children IS extensionSlot
+      }
+    ]
+    boundingObject Group {
+      children [
+        Transform {
+          translation 0 0 0.04
+          children [
+            Box {
+              size 0.08 0.05 0.03
+            }
+          ]
+        }
+        Transform {
+          translation -0.03 0 0.008
+          children [
+            Sphere {
+              radius 0.008
+            }
+          ]
+        }
+      ]
+    }
+    physics Physics {
+      density -1
+      mass 0.15
+    }
+  }
+}
