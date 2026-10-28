@@ -1,8 +1,6 @@
 """
 main_controller.py - PeraBots 2026 University Category
-Complete Phase 1 Controller:
-  - Section 1: IMU + Wheel Encoder Odometry & Online Occupancy Grid A*
-  - Section 2: Continuous-Motion Micromouse Graph Explorer, RGB Dead-End Counter & LED Finisher
+Exact Working Baseline + Step 1 Pure Speed Upgrade (MAX_SPEED = 10.0 rad/s)
 """
 
 from controller import Robot
@@ -11,7 +9,7 @@ import heapq
 from collections import deque
 
 TIME_STEP = 16
-MAX_SPEED = 6.28  # rad/s
+MAX_SPEED = 10.0  # Hardware limit of default Webots RotationalMotor (10.0 rad/s)
 
 # Robot physical constants (TwoWheelRobot.proto)
 WHEEL_RADIUS = 0.02
@@ -313,7 +311,7 @@ class PeraBotsController:
             self.gate_approach_goal if self.state == "SECTION1_TO_GATE" else self.maze_entry_goal
         )
         for wx, wy in self.path:
-            if math.hypot(wx - self.x, wy - self.y) >= 0.16:
+            if math.hypot(wx - self.x, wy - self.y) >= 0.18:
                 target_wx, target_wy = wx, wy
                 break
         else:
@@ -334,22 +332,22 @@ class PeraBotsController:
 
         min_front = min(d_front, d_fl12, d_fr12)
         repulse_turn = 0.0
-        if d_fl25 < 0.14 or d_fl40 < 0.12:
-            repulse_turn -= 1.8 * (0.15 - min(d_fl25, d_fl40)) / 0.15
-        if d_fr25 < 0.14 or d_fr40 < 0.12:
-            repulse_turn += 1.8 * (0.15 - min(d_fr25, d_fr40)) / 0.15
+        if d_fl25 < 0.15 or d_fl40 < 0.13:
+            repulse_turn -= 2.4 * (0.16 - min(d_fl25, d_fl40)) / 0.16
+        if d_fr25 < 0.15 or d_fr40 < 0.13:
+            repulse_turn += 2.4 * (0.16 - min(d_fr25, d_fr40)) / 0.16
 
-        if abs(heading_err) > 0.78 or min_front < 0.09:
+        if abs(heading_err) > 0.78 or min_front < 0.095:
             v_fwd = 0.0
-            turn_cmd = 3.5 * heading_err - 0.15 * omega_z
-            if min_front < 0.09 and abs(heading_err) < 0.3:
-                turn_cmd = 2.5 if (d_fl25 + d_fl40) > (d_fr25 + d_fr40) else -2.5
+            turn_cmd = 5.2 * heading_err - 0.22 * omega_z
+            if min_front < 0.095 and abs(heading_err) < 0.3:
+                turn_cmd = 3.6 if (d_fl25 + d_fl40) > (d_fr25 + d_fr40) else -3.6
         else:
             speed_scale = max(0.25, math.cos(heading_err))
-            if min_front < 0.22:
-                speed_scale *= max(0.3, (min_front - 0.08) / 0.14)
-            v_fwd = 0.85 * MAX_SPEED * speed_scale
-            turn_cmd = 3.2 * heading_err + repulse_turn - 0.15 * omega_z
+            if min_front < 0.24:
+                speed_scale *= max(0.3, (min_front - 0.08) / 0.16)
+            v_fwd = 0.88 * MAX_SPEED * speed_scale
+            turn_cmd = 4.6 * heading_err + repulse_turn - 0.22 * omega_z
 
         left_spd = max(-MAX_SPEED, min(MAX_SPEED, v_fwd - turn_cmd))
         right_spd = max(-MAX_SPEED, min(MAX_SPEED, v_fwd + turn_cmd))
@@ -408,11 +406,8 @@ class PeraBotsController:
         self._set_wall(r, c, dir_r, wall_r)
 
         # 2. Drift-Free Odometry Wall Calibration
-        # Distance from wheel axle to front sensor is +0.028m; to side sensors is 0.025m.
-        # Distance from cell center to inner wall face is 0.25/2 - 0.006 = 0.119m.
         if abs(wrap_angle(self.yaw - DIR_YAW[self.curr_dir])) < 0.15:
             if wall_f and d_front < 0.15:
-                # Expected distance from cell center to axle along heading = 0.119 - (d_front + 0.028)
                 offset_along = 0.119 - (d_front + 0.028)
                 if self.curr_dir == 0:    # North (+Y)
                     self.y = 0.6 * self.y + 0.4 * (cy + offset_along)
@@ -420,7 +415,7 @@ class PeraBotsController:
                     self.y = 0.6 * self.y + 0.4 * (cy - offset_along)
                 elif self.curr_dir == 1:  # East (+X)
                     self.x = 0.6 * self.x + 0.4 * (cx + offset_along)
-                elif self.curr_dir == 3:  # West (-X)
+                elif self.curr_dir == 3:  # West (+X)
                     self.x = 0.6 * self.x + 0.4 * (cx - offset_along)
 
             if wall_l and d_left < 0.15:
@@ -475,8 +470,6 @@ class PeraBotsController:
         """
         start = (self.curr_r, self.curr_c)
 
-        # Ordering of directions to check: prefer current heading first (for continuous straight motion!),
-        # then Left, Right, Back.
         pref_dirs = [
             self.curr_dir,
             (self.curr_dir + 3) % 4,
@@ -484,7 +477,6 @@ class PeraBotsController:
             (self.curr_dir + 2) % 4
         ]
 
-        # BFS 1: Search for nearest unvisited non-end cell
         queue = deque([start])
         came_from = {start: None}
         found_target = None
@@ -510,11 +502,9 @@ class PeraBotsController:
         going_to_finish = False
 
         if target is None:
-            # All non-end reachable cells are visited! Now head to End Cell!
             target = self.end_cell
             going_to_finish = True
             if target not in came_from:
-                # Re-run BFS specifically to self.end_cell
                 queue = deque([start])
                 came_from = {start: None}
                 while queue:
@@ -531,7 +521,6 @@ class PeraBotsController:
         if target == start and going_to_finish:
             return [], True
 
-        # Reconstruct step list: [(next_r, next_c, dir_needed), ...]
         steps = []
         curr = target
         while curr != start and curr in came_from and came_from[curr] is not None:
@@ -543,8 +532,7 @@ class PeraBotsController:
 
     def step_section2_maze(self):
         """
-        Continuous-motion Micromouse controller:
-        Cruises non-stop through straight corridors, only stopping at cell centers where a 90/180 turn is required.
+        Continuous-motion Micromouse controller with boosted speed (MAX_SPEED = 10.0).
         """
         omega_z = self.gyro.getValues()[2]
 
@@ -564,24 +552,23 @@ class PeraBotsController:
             self.next_dir = next_dir
 
             if next_dir == self.curr_dir:
-                # Same direction! Glide continuously into the next cell without stopping!
                 self.maze_substate = "CRUISE_CORRIDOR"
             else:
-                # Need a 90 or 180 deg turn: center cleanly and pivot
                 self.maze_substate = "TURN"
 
         if self.maze_substate == "TURN":
             target_yaw = DIR_YAW[self.next_dir]
             err = wrap_angle(target_yaw - self.yaw)
-            if abs(err) < 0.045:  # Within ~2.5 deg
+            if abs(err) < 0.048:  # Within ~2.7 deg
                 self.curr_dir = self.next_dir
                 self.maze_substate = "CRUISE_CORRIDOR"
             else:
-                turn_spd = max(-3.8, min(3.8, 4.2 * err - 0.15 * omega_z))
-                if 0 < turn_spd < 0.4:
-                    turn_spd = 0.4
-                elif -0.4 < turn_spd < 0:
-                    turn_spd = -0.4
+                # Faster turn speed (up to 6.2 rad/s, up from 3.8 rad/s) with matching gyro damping
+                turn_spd = max(-6.2, min(6.2, 6.5 * err - 0.22 * omega_z))
+                if 0 < turn_spd < 0.55:
+                    turn_spd = 0.55
+                elif -0.55 < turn_spd < 0:
+                    turn_spd = -0.55
                 return -turn_spd, turn_spd
 
         if self.maze_substate == "CRUISE_CORRIDOR":
@@ -590,16 +577,14 @@ class PeraBotsController:
             dy = ty - self.y
             dist_to_target = math.hypot(dx, dy)
 
-            # Project remaining distance along current heading
             heading_vec_x = math.cos(DIR_YAW[self.curr_dir])
             heading_vec_y = math.sin(DIR_YAW[self.curr_dir])
             along_dist = dx * heading_vec_x + dy * heading_vec_y
 
             # Did we reach the center trigger zone of (next_r, next_c)?
-            if along_dist <= 0.015 or dist_to_target <= 0.022:
+            if along_dist <= 0.018 or dist_to_target <= 0.024:
                 self.curr_r = self.next_r
                 self.curr_c = self.next_c
-                # Immediately scan the new cell and check if the NEXT step after this is also straight!
                 self.scan_current_cell(self.curr_r, self.curr_c)
                 steps, going_to_finish = self.find_path_to_next_target()
 
@@ -613,47 +598,41 @@ class PeraBotsController:
                 self.next_r, self.next_c, self.next_dir = nr, nc, ndir
 
                 if ndir != self.curr_dir:
-                    # We need to turn at this cell center -> switch to TURN
                     self.maze_substate = "TURN"
                     return 0.0, 0.0
                 else:
-                    # Keep cruising straight without any pause!
                     tx, ty = self.cell_to_world(self.next_r, self.next_c)
                     dx = tx - self.x
                     dy = ty - self.y
 
-            # Peek ahead: will we need to turn or stop at (next_r, next_c)?
-            # If there is a front wall approaching (< 0.14m), gently taper speed so turn stops dead-center
             d_front = self.ds['ds_front'].getValue() / 1000.0
             d_left = self.ds['ds_left'].getValue() / 1000.0
             d_right = self.ds['ds_right'].getValue() / 1000.0
 
-            base_speed = 0.82 * MAX_SPEED
-            if d_front < 0.18:
-                # Approaching a wall in the target cell -> decelerate smoothly to cell center
-                base_speed = max(0.28 * MAX_SPEED, min(base_speed, (dist_to_target / 0.15) * base_speed))
+            # Boosted corridor speed: 9.2 rad/s (up from 5.15 rad/s!)
+            # Only decelerate when a front wall is < 0.12m away so it doesn't creep slowly
+            base_speed = 0.92 * MAX_SPEED
+            if d_front < 0.12:
+                base_speed = max(0.35 * MAX_SPEED, min(base_speed, (dist_to_target / 0.09) * base_speed))
 
-            # Corridor centering + heading PD control
             desired_yaw = math.atan2(dy, dx)
             heading_err = wrap_angle(desired_yaw - self.yaw)
 
-            # Side-wall centering bias if walls exist on left/right
             wall_steer = 0.0
             if d_left < 0.16 and d_right < 0.16:
-                wall_steer = 4.0 * (d_left - d_right)
+                wall_steer = 5.5 * (d_left - d_right)
             elif d_left < 0.15:
-                wall_steer = 4.0 * (d_left - 0.094)
+                wall_steer = 5.5 * (d_left - 0.094)
             elif d_right < 0.15:
-                wall_steer = -4.0 * (d_right - 0.094)
+                wall_steer = -5.5 * (d_right - 0.094)
 
-            turn_cmd = 3.2 * heading_err + wall_steer - 0.15 * omega_z
+            turn_cmd = 4.8 * heading_err + wall_steer - 0.22 * omega_z
             l_spd = max(-MAX_SPEED, min(MAX_SPEED, base_speed - turn_cmd))
             r_spd = max(-MAX_SPEED, min(MAX_SPEED, base_speed + turn_cmd))
             return l_spd, r_spd
 
         if self.maze_substate == "FINAL_STOP":
             self.stop_timer += 1
-            # Wait 10 steps (0.16 seconds) at zero velocity to guarantee full stop before lighting LED
             if self.stop_timer == 10:
                 print("==========================================================")
                 print(f"FINAL MAZE TALLY -> BLUE TILES: {self.blue_count} | GREEN TILES: {self.green_count}")
@@ -695,7 +674,6 @@ class PeraBotsController:
                         self.path = []
 
                 elif self.state == "ENTERING_MAZE":
-                    # Check if we reached the center of Maze Cell (r=0, c=0) at (0.22, 1.455)
                     if math.hypot(self.x - self.maze_entry_goal[0], self.y - self.maze_entry_goal[1]) < 0.035:
                         print(f">>> Entered Maze Cell (1, 1) at ({self.x:.3f}, {self.y:.3f})! "
                               f"Starting Continuous Maze Exploration...")
